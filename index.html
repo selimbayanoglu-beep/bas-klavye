@@ -216,8 +216,33 @@
     .notes button:hover, .modes button:hover { transform: translateY(-1px); background: var(--soft); }
     .notes button.active, .modes button.active { background: var(--lime); border-color: #9ed952; }
     .modes { display: grid; gap: 6px; }
-    .modes button { display: flex; justify-content: space-between; padding: 9px 12px; }
-    .modes small { font-family: monospace; color: var(--muted); }
+    .modes button {
+      display: grid;
+      grid-template-columns: 13px minmax(0, 1fr) 24px 116px;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 10px;
+      text-align: left;
+      font-size: 13px;
+    }
+    .modes .mode-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .modes .mode-note {
+      text-align: center;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .modes small {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      text-align: left;
+      letter-spacing: -0.02em;
+    }
     .info {
       padding: 16px;
       border-radius: 16px;
@@ -883,13 +908,13 @@
       [/^$/, [0,4,7]]
     ];
     const M = {
-      ionian: ['İyoniyen (Ionian)','Majör',1,0,[0,2,4,5,7,9,11],'1 2 3 4 5 6 7'],
-      dorian: ['Doryen (Dorian)','Minör',2,2,[0,2,3,5,7,9,10],'1 2 ♭3 4 5 6 ♭7'],
-      phrygian: ['Frijiyen (Phrygian)','Minör',3,4,[0,1,3,5,7,8,10],'1 ♭2 ♭3 4 5 ♭6 ♭7'],
-      lydian: ['Lidyen (Lydian)','Majör',4,5,[0,2,4,6,7,9,11],'1 2 3 ♯4 5 6 7'],
-      mixolydian: ['Miksolidyen (Mixolydian)','Majör',5,7,[0,2,4,5,7,9,10],'1 2 3 4 5 6 ♭7'],
-      aeolian: ['Aeoliyen (Aeolian)','Doğal Minör',6,9,[0,2,3,5,7,8,10],'1 2 ♭3 4 5 ♭6 ♭7'],
-      locrian: ['Lokriyen (Locrian)','Lokriyen',7,11,[0,1,3,5,6,8,10],'1 ♭2 ♭3 4 ♭5 ♭6 ♭7']
+      ionian: ['İyoniyen','Majör',1,0,[0,2,4,5,7,9,11],'1 2 3 4 5 6 7'],
+      dorian: ['Doryen','Minör',2,2,[0,2,3,5,7,9,10],'1 2 ♭3 4 5 6 ♭7'],
+      phrygian: ['Frijiyen','Minör',3,4,[0,1,3,5,7,8,10],'1 ♭2 ♭3 4 5 ♭6 ♭7'],
+      lydian: ['Lidyen','Majör',4,5,[0,2,4,6,7,9,11],'1 2 3 ♯4 5 6 7'],
+      mixolydian: ['Miksolidyen','Majör',5,7,[0,2,4,5,7,9,10],'1 2 3 4 5 6 ♭7'],
+      aeolian: ['Eolyen','Doğal Minör',6,9,[0,2,3,5,7,8,10],'1 2 ♭3 4 5 ♭6 ♭7'],
+      locrian: ['Lokriyen','Lokriyen',7,11,[0,1,3,5,6,8,10],'1 ♭2 ♭3 4 ♭5 ♭6 ♭7']
     };
     const MODE_GROUPS = [
       {
@@ -1074,7 +1099,7 @@
           const v = M[k];
           const startNote = N[(state.root + g.offsets[idx]) % 12];
           const color = CHORD_COLORS[idx % CHORD_COLORS.length];
-          return `<button data-group="${g.id}" data-mode="${k}"><span style="display:inline-flex;align-items:center;gap:7px;"><i class="chord-swatch" style="background:${color}"></i>${idx + 1}. ${v[0]} · <b>${startNote}</b></span><small>${v[5]}</small></button>`;
+          return `<button data-group="${g.id}" data-mode="${k}"><i class="chord-swatch" style="background:${color}"></i><span class="mode-name">${idx + 1}. ${v[0]}</span><span class="mode-note">${startNote}</span><small>${v[5]}</small></button>`;
         }).join('') + `</div></div>`
       ).join('');
 
@@ -1665,289 +1690,6 @@
         } catch {}
       }
       refreshSavedSongsDropdown();
-    };
-    document.getElementById('improvAnalyzeBtn').onclick = () => {
-      const parsed = parseChordList(document.getElementById('improvChordsInput').value);
-      if (!parsed.length) return;
-      syncChordsAcrossModules(parsed);
-      render();
-    };
-    document.getElementById('improvSuggestions').onclick = e => {
-      const btn = e.target.closest('button[data-sug-root]');
-      if (!btn) return;
-      state.improvModRoot = +btn.dataset.sugRoot;
-      state.improvModKey = btn.dataset.sugMode;
-      syncModesFromSuggestion({ root: state.improvModRoot, modeKey: state.improvModKey });
-      render();
-    };
-    document.getElementById('optShowBg').onchange = e => { state.showBgScale = e.target.checked; render(); };
-    document.getElementById('optShowTarget').onchange = e => { state.showTargetChord = e.target.checked; render(); };
-    document.getElementById('optPentatonic').onchange = e => { state.pentatonicOnly = e.target.checked; render(); };
-
-    document.getElementById('loopToggleBtn').onclick = () => {
-      if (state.loopRunning) { stopImprovLoop(); return; }
-      if (!state.chords.length) return;
-      const bpm = Math.max(40, Math.min(200, parseInt(document.getElementById('bpmInput').value, 10) || 90));
-      const beats = parseInt(document.getElementById('beatsPerBar').value, 10) || 4;
-      state.loopRunning = true;
-      state.loopBeat = 0;
-      document.getElementById('loopToggleBtn').textContent = 'Durdur';
-      const step = () => {
-        const beatInBar = state.loopBeat % beats;
-        if (state.loopBeat > 0 && beatInBar === 0) {
-          state.improvActiveIdx = (state.improvActiveIdx + 1) % state.chords.length;
-          renderImprovView();
-        }
-        const dotsEl = document.getElementById('beatDots');
-        dotsEl.innerHTML = Array.from({length: beats}, (_, i) => `<i class="${i === beatInBar ? 'on' : ''}"></i>`).join('');
-        if (document.getElementById('optMetronome').checked) playClick(beatInBar === 0);
-        if (beatInBar === 0 && document.getElementById('optBassSound').checked) {
-          const ch = parseChord(state.chords[state.improvActiveIdx]);
-          if (ch) playBassRoot(ch.root);
-        }
-        state.loopBeat++;
-      };
-      step();
-      state.loopTimer = setInterval(step, Math.round(60000 / bpm));
-    };
-
-    function goertzelPower(samples, sampleRate, freq) {
-      const omega = (2 * Math.PI * freq) / sampleRate;
-      const coeff = 2 * Math.cos(omega);
-      let q0 = 0, q1 = 0, q2 = 0;
-      for (let i = 0; i < samples.length; i++) {
-        q0 = coeff * q1 - q2 + samples[i];
-        q2 = q1;
-        q1 = q0;
-      }
-      return q1 * q1 + q2 * q2 - q1 * q2 * coeff;
-    }
-
-    document.getElementById('analyzeAudioBtn').onclick = async () => {
-      const fileInput = document.getElementById('audioFileInput');
-      const statusEl = document.getElementById('audioStatus');
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) {
-        statusEl.className = 'status-msg err';
-        statusEl.textContent = 'Önce bir ses dosyası (.mp3, .wav, .m4a) seçin.';
-        return;
-      }
-      statusEl.className = 'status-msg';
-      statusEl.textContent = 'Ses analiz ediliyor...';
-      try {
-        const buf = await file.arrayBuffer();
-        const ctx = ensureAudioCtx();
-        const audio = await ctx.decodeAudioData(buf);
-        const sr = audio.sampleRate;
-        const ch0 = audio.getChannelData(0);
-        // Performans için ilk ~45 saniyeden 2048 örneklik pencerelerle örnekle
-        const maxSamples = Math.min(ch0.length, sr * 45);
-        const winSize = 2048;
-        const hop = Math.max(winSize, Math.floor(sr * 0.6));
-        const chroma = new Array(12).fill(0);
-        const bassEnergy = new Array(12).fill(0);
-        const segChords = [];
-        const slice = new Float32Array(winSize);
-
-        for (let pos = 0; pos + winSize <= maxSamples; pos += hop) {
-          for (let i = 0; i < winSize; i++) {
-            const hann = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (winSize - 1)));
-            slice[i] = ch0[pos + i] * hann;
-          }
-          const winChroma = new Array(12).fill(0);
-          for (let pc = 0; pc < 12; pc++) {
-            // Bas bölgesi (oktav 1-2: MIDI 24..47) + orta bölge (oktav 3-4: MIDI 48..71)
-            for (const oct of [2, 3, 4]) {
-              const midi = oct * 12 + pc;
-              const freq = 440 * Math.pow(2, (midi - 69) / 12);
-              const pwr = goertzelPower(slice, sr, freq);
-              winChroma[pc] += pwr;
-              chroma[pc] += pwr;
-              if (oct === 2) bassEnergy[pc] += pwr;
-            }
-          }
-          // Pencere için en iyi majör/minör üçlüyü bul
-          let bestName = null, bestScore = -1;
-          for (let r = 0; r < 12; r++) {
-            const maj = winChroma[r] + winChroma[(r+4)%12] + winChroma[(r+7)%12];
-            const min = winChroma[r] + winChroma[(r+3)%12] + winChroma[(r+7)%12];
-            if (maj > bestScore) { bestScore = maj; bestName = N[r].replace('♯','#'); }
-            if (min > bestScore) { bestScore = min; bestName = N[r].replace('♯','#') + 'm'; }
-          }
-          if (bestName && (!segChords.length || segChords[segChords.length - 1] !== bestName)) {
-            segChords.push(bestName);
-          }
-        }
-
-        // Tekrarlayan en baskın 4-6 akoru öne çıkar
-        const counts = {};
-        segChords.forEach(c => { counts[c] = (counts[c] || 0) + 1; });
-        const topChords = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]);
-        const topBass = bassEnergy.indexOf(Math.max(...bassEnergy));
-        if (!topChords.length) throw new Error('Akor çıkarılamadı');
-        syncChordsAcrossModules(topChords);
-        statusEl.className = 'status-msg ok';
-        statusEl.textContent = `Tahmin: ${topChords.join(' ')} (Baskın bas: ${N[topBass]})`;
-        render();
-      } catch (err) {
-        statusEl.className = 'status-msg err';
-        statusEl.textContent = 'Ses dosyası çözülemedi veya analiz edilemedi.';
-      }
-    };
-
-    function openInYouTubeMusic() {
-      const q = document.getElementById('songQueryInput').value.trim() || state.songTitle || '';
-      const url = q
-        ? 'https://music.youtube.com/search?q=' + encodeURIComponent(q)
-        : 'https://music.youtube.com/';
-      window.open(url, '_blank', 'noopener');
-    }
-    let ytQueue = { ids: [], idx: 0 };
-    function setMiniPlayerVideo(idx) {
-      if (!ytQueue.ids.length) return;
-      ytQueue.idx = idx % ytQueue.ids.length;
-      const vid = ytQueue.ids[ytQueue.idx];
-      document.getElementById('miniPlayerFrame').src = `https://www.youtube.com/embed/${vid}?autoplay=1`;
-    }
-    let scrollTimer = null;
-    function stopAutoScroll() {
-      if (scrollTimer) { clearInterval(scrollTimer); scrollTimer = null; }
-      const b = document.getElementById('autoScrollBtn');
-      if (b) { b.textContent = 'Sözleri Kaydır'; b.classList.remove('primary'); }
-    }
-    function startAutoScroll() {
-      stopAutoScroll();
-      const pxPerSec = parseInt(document.getElementById('scrollSpeed').value, 10) || 18;
-      const stepPx = pxPerSec / 20; // 50ms aralıkla pürüzsüz kaydırma
-      let carry = 0;
-      const b = document.getElementById('autoScrollBtn');
-      b.textContent = 'Kaydırmayı Durdur';
-      b.classList.add('primary');
-      scrollTimer = setInterval(() => {
-        carry += stepPx;
-        if (carry < 1) return;
-        const delta = Math.floor(carry);
-        carry -= delta;
-        const rawEl = document.getElementById('rawLyricsInput');
-        if (rawEl && rawEl.scrollTop + rawEl.clientHeight < rawEl.scrollHeight - 1) {
-          rawEl.scrollTop += delta;
-        } else {
-          stopAutoScroll();
-        }
-      }, 50);
-    }
-    document.getElementById('autoScrollBtn').onclick = () => {
-      if (scrollTimer) stopAutoScroll();
-      else startAutoScroll();
-    };
-    document.getElementById('scrollSpeed').onchange = () => {
-      if (scrollTimer) startAutoScroll();
-    };
-    document.getElementById('scrollTopBtn').onclick = () => {
-      stopAutoScroll();
-      document.getElementById('rawLyricsInput').scrollTop = 0;
-    };
-
-    async function loadStudioLyrics(q) {
-      if (state.lyrics && state.lyrics.trim()) return;
-      const statusEl = document.getElementById('searchStatus');
-      statusEl.className = 'status-msg';
-      statusEl.textContent = 'Sözler aranıyor...';
-      try {
-        const basePath = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
-        const res = await fetch(basePath + 'api/lyrics?q=' + encodeURIComponent(q));
-        const data = await res.json();
-        if (res.ok && data.lyrics) {
-          state.lyrics = data.lyrics;
-          document.getElementById('rawLyricsInput').value = data.lyrics;
-          statusEl.className = 'status-msg ok';
-          statusEl.textContent = 'Sözler sol kutuya getirildi.';
-          render();
-        } else {
-          statusEl.className = 'status-msg';
-          statusEl.textContent = 'Otomatik söz bulunamadı; sol kutuya yapıştırabilirsiniz.';
-        }
-      } catch {
-        statusEl.className = 'status-msg err';
-        statusEl.textContent = 'Söz servisine ulaşılamadı.';
-      }
-    }
-
-    async function playInMiniPlayer() {
-      const q = document.getElementById('songQueryInput').value.trim() || state.songTitle || '';
-      if (!q) {
-        alert('Önce bir şarkı adı yazın veya kayıtlı şarkı seçin.');
-        return;
-      }
-      const box = document.getElementById('studioDock');
-      const titleEl = document.getElementById('miniPlayerTitle');
-      box.classList.remove('hidden');
-      titleEl.textContent = `${q} (aranıyor...)`;
-      loadStudioLyrics(q);
-      try {
-        const basePath = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
-        const res = await fetch(basePath + 'api/yt?q=' + encodeURIComponent(q));
-        const data = await res.json();
-        if (!res.ok || !data.ids || !data.ids.length) {
-          titleEl.textContent = data.error || 'Video bulunamadı';
-          return;
-        }
-        ytQueue = { ids: data.ids, idx: 0 };
-        titleEl.textContent = `${q} (1/${data.ids.length})`;
-        setMiniPlayerVideo(0);
-      } catch (err) {
-        titleEl.textContent = 'Sunucuya ulaşılamadı';
-      }
-    }
-    document.getElementById('ytEmbedBtn').onclick = playInMiniPlayer;
-    document.getElementById('ytEmbedImprovBtn').onclick = playInMiniPlayer;
-    document.getElementById('miniPlayerNext').onclick = () => {
-      if (!ytQueue.ids.length) return;
-      const next = (ytQueue.idx + 1) % ytQueue.ids.length;
-      document.getElementById('miniPlayerTitle').textContent =
-        `${document.getElementById('songQueryInput').value.trim() || state.songTitle} (${next + 1}/${ytQueue.ids.length})`;
-      setMiniPlayerVideo(next);
-    };
-    document.getElementById('miniPlayerClose').onclick = () => {
-      document.getElementById('studioDock').classList.add('hidden');
-      document.getElementById('miniPlayerFrame').src = '';
-    };
-
-    document.getElementById('ytMusicBtn').onclick = openInYouTubeMusic;
-    document.getElementById('ytMusicImprovBtn').onclick = openInYouTubeMusic;
-    document.getElementById('findLyricsWebBtn').onclick = async () => {
-      const q = document.getElementById('songQueryInput').value.trim() || state.songTitle || '';
-      if (!q) { alert('Önce yukarıya bir şarkı adı yazın.'); return; }
-      state.lyrics = '';
-      await loadStudioLyrics(q);
-    };
-    document.getElementById('findChordsWebBtn').onclick = async () => {
-      const q = document.getElementById('songQueryInput').value.trim() || state.songTitle || '';
-      if (!q) { alert('Önce "1 · İnternetten Şarkı Bul" kutusuna bir şarkı adı yazın.'); return; }
-      const statusEl = document.getElementById('searchStatus');
-      if (location.protocol !== 'file:') {
-        statusEl.className = 'status-msg';
-        statusEl.textContent = 'Akorlar internetten aranıyor...';
-        try {
-          const basePath = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
-          const res = await fetch(basePath + 'api/search?q=' + encodeURIComponent(q));
-          const data = await res.json();
-          if (res.ok && data.chords && data.chords.length) {
-            state.lyrics = data.lyrics || '';
-            document.getElementById('rawLyricsInput').value = data.lyrics || '';
-            document.getElementById('songTitleInput').value = data.title || q;
-            syncChordsAcrossModules(data.chords, data.title || q);
-            statusEl.className = 'status-msg ok';
-            statusEl.textContent = `${data.chords.length} akor bulundu (${data.source || 'web'}).`;
-            render();
-            return;
-          }
-        } catch {}
-      }
-      window.open('https://www.google.com/search?q=' + encodeURIComponent(q + ' akor'), '_blank', 'noopener');
-    };
-
-    refreshSavedSongsDropdown();
     };
 
     document.getElementById('searchOnlineBtn').onclick = async () => {
