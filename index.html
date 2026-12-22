@@ -108,6 +108,7 @@
     .app {
       display: grid;
       grid-template-columns: 360px 1fr;
+      align-items: start;
       min-height: calc(100vh - 74px);
     }
     aside {
@@ -334,8 +335,12 @@
 
     /* Sağ Panel: Klavye & Akor Çubuğu */
     .board-area {
+      position: sticky;
+      top: 74px;
+      max-height: calc(100vh - 74px);
       padding: 26px 30px;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 18px;
@@ -742,7 +747,7 @@
     @media (max-width: 860px) {
       .app { grid-template-columns: 1fr; }
       aside { border-right: 0; border-bottom: 2px solid var(--border); }
-      .board-area { padding: 18px 14px; }
+      .board-area { position: static; max-height: none; overflow: visible; padding: 18px 14px; }
     }
   </style>
 </head>
