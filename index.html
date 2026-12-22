@@ -811,7 +811,7 @@
   <header>
     <h1>Bas Akor Yürüyüşü</h1>
     <span class="tuning-badge" id="tuningBadge" title="Bas gitar standart akordu">Akort: E · A · D · G</span>
-    <span class="version-badge" id="appVersion">v2.9</span>
+    <span class="version-badge" id="appVersion">v3.0</span>
     <div class="header-controls">
       <div class="seg" id="viewTabs" role="tablist">
         <button data-tab="chords" class="active">Akor Yürüyüşü</button>
@@ -1539,46 +1539,21 @@
       };
     }
 
-    function computeAllFirstFingerBlocks(chord, strings, maxFret) {
+    function computeAllFingerBlocks(chord, rootFinger, strings, maxFret) {
       const blocks = [];
       const targetStrings = strings
         .map((s, idx) => ({ name: s[0], open: s[1], idx }))
         .filter(s => (s.name === 'E' || s.name === 'A') && s.idx >= 2);
       for (const st of targetStrings) {
         const baseFret = (chord.root - st.open + 12) % 12;
-        for (let f = baseFret; f <= maxFret; f += 12) {
-          const b = buildBlockAtAnchor(chord, 1, strings, st.idx, f, maxFret);
+        const startFret = (baseFret === 0 && rootFinger !== 1) ? 12 : baseFret;
+        for (let f = startFret; f <= maxFret; f += 12) {
+          const b = buildBlockAtAnchor(chord, rootFinger, strings, st.idx, f, maxFret);
           if (b && b.placements.length >= 2) blocks.push(b);
         }
       }
       blocks.sort((a, b) => a.boxStart - b.boxStart);
       return blocks;
-    }
-
-    function computeSingleBlockFingering(chord, rootFinger, strings, maxFret) {
-      const candidateIdx = [];
-      for (let i = strings.length - 1; i >= 0; i--) {
-        if (i >= 2) candidateIdx.push(i);
-      }
-      let bestAnchor = null;
-      for (const sIdx of candidateIdx) {
-        const openNote = strings[sIdx][1];
-        const baseFret = (chord.root - openNote + 12) % 12;
-        const fretsToTry = [baseFret, baseFret + 12].filter(f => f >= 1 && f <= maxFret);
-        for (const f of fretsToTry) {
-          const boxStart = f - (rootFinger - 1);
-          const boxEnd = boxStart + 3;
-          if (boxStart < 1 || boxEnd > maxFret) continue;
-          const isE = strings[sIdx][0] === 'E';
-          const isA = strings[sIdx][0] === 'A';
-          const score = (isE ? 0 : (isA ? 2 : 6)) + Math.abs(boxStart - 5);
-          if (!bestAnchor || score < bestAnchor.score) {
-            bestAnchor = { sIdx, fret: f, score };
-          }
-        }
-      }
-      if (!bestAnchor) return null;
-      return buildBlockAtAnchor(chord, rootFinger, strings, bestAnchor.sIdx, bestAnchor.fret, maxFret);
     }
 
     function renderChordsView() {
@@ -1639,50 +1614,28 @@
       renderFretboardFrame(cols);
       const strings = getStrings();
 
-      // Parmak Pozisyonu Modu (1. Parmak: tüm klavyeye yayılı; 2. ve 4. Parmak: tek blok)
+      // Parmak Pozisyonu Modu (1., 2. ve 4. Parmak: tüm klavyeye yayılı)
       if (state.fingerPos && parsedChords.length) {
         const active = (state.selectedChord !== 'ALL'
           ? parsedChords.find(c => c.name === state.selectedChord)
           : parsedChords[0]) || parsedChords[0];
-        const blocks = state.fingerPos === 1
-          ? computeAllFirstFingerBlocks(active, strings, state.fretCount)
-          : (() => {
-              const single = computeSingleBlockFingering(active, state.fingerPos, strings, state.fretCount);
-              return single ? [single] : [];
-            })();
+        const blocks = computeAllFingerBlocks(active, state.fingerPos, strings, state.fretCount);
         if (blocks.length) {
-          if (state.fingerPos === 1) {
-            boardTitle.textContent = `${active.name} · 1. Parmak (Tüm Klavye · ${blocks.length} Blok)`;
-            const rangesText = blocks.map(b => `${b.anchorString}${b.anchorFret} (${b.boxStart}–${b.boxEnd})`).join(' · ');
-            const sample = blocks[0];
-            const seqHtml = sample.placements.map(p => {
-              const iv = getChordIntervalInfo(active, p.pitch);
-              const nameText = p.isRoot
-                ? `<strong>${N[p.pitch]}</strong>`
-                : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
-              const fTxt = p.finger === 0 ? 'boş tel' : `${p.finger}.p`;
-              return `${nameText} <span style="color:var(--accent);font-weight:800;">(${fTxt})</span>`;
-            }).join(' → ');
-            chordDetail.innerHTML =
-              `<strong>${active.name}</strong>` +
-              `<span>Bloklar: <strong>${rangesText}</strong></span>` +
-              `<span>Kalıp: ${seqHtml}</span>`;
-          } else {
-            const block = blocks[0];
-            boardTitle.textContent = `${active.name} · ${block.rootFinger}. Parmak Bloğu`;
-            const seqHtml = block.placements.map(p => {
-              const iv = getChordIntervalInfo(active, p.pitch);
-              const nameText = p.isRoot
-                ? `<strong>${N[p.pitch]}</strong>`
-                : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
-              return `${nameText} <span style="color:var(--accent);font-weight:800;">(${p.finger}.p · ${strings[p.sIdx][0]}${p.fret})</span>`;
-            }).join(' → ');
-            chordDetail.innerHTML =
-              `<strong>${active.name}</strong>` +
-              `<span>Blok: <strong>${block.boxStart}–${block.boxEnd}. Perde</strong></span>` +
-              `<span>Kök: <strong>${block.anchorString} teli ${block.anchorFret}. perde (${block.rootFinger}. parmak)</strong></span>` +
-              `<span>Pozisyon: ${seqHtml}</span>`;
-          }
+          boardTitle.textContent = `${active.name} · ${state.fingerPos}. Parmak (Tüm Klavye · ${blocks.length} Blok)`;
+          const rangesText = blocks.map(b => `${b.anchorString}${b.anchorFret} (${b.boxStart}–${b.boxEnd})`).join(' · ');
+          const sample = blocks[0];
+          const seqHtml = sample.placements.map(p => {
+            const iv = getChordIntervalInfo(active, p.pitch);
+            const nameText = p.isRoot
+              ? `<strong>${N[p.pitch]}</strong>`
+              : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
+            const fTxt = p.finger === 0 ? 'boş tel' : `${p.finger}.p`;
+            return `${nameText} <span style="color:var(--accent);font-weight:800;">(${fTxt})</span>`;
+          }).join(' → ');
+          chordDetail.innerHTML =
+            `<strong>${active.name}</strong>` +
+            `<span>Bloklar: <strong>${rangesText}</strong></span>` +
+            `<span>Kalıp: ${seqHtml}</span>`;
 
           const posMap = new Map();
           for (const b of blocks) {
@@ -1715,10 +1668,7 @@
           }).join('');
 
           const scrollEl = document.querySelector('.scroll');
-          if (scrollEl) {
-            const targetX = state.fingerPos === 1 ? 0 : Math.max(0, (blocks[0].boxStart - 2) * 44);
-            scrollEl.scrollTo({ left: targetX, behavior: 'smooth' });
-          }
+          if (scrollEl) scrollEl.scrollTo({ left: 0, behavior: 'smooth' });
           return;
         }
       }
