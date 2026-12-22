@@ -811,7 +811,7 @@
   <header>
     <h1>Bas Akor Yürüyüşü</h1>
     <span class="tuning-badge" id="tuningBadge" title="Bas gitar standart akordu">Akort: E · A · D · G</span>
-    <span class="version-badge" id="appVersion">v3.2</span>
+    <span class="version-badge" id="appVersion">v3.3</span>
     <div class="header-controls">
       <div class="seg" id="viewTabs" role="tablist">
         <button data-tab="chords" class="active">Akor Yürüyüşü</button>
@@ -871,9 +871,10 @@
           <h2 style="margin:0;">4'lü Akorlar</h2>
           <select id="seventhRootSelect" style="width:74px;padding:4px 8px;font-size:12px;font-weight:700;" title="4'lü akor kök notası"></select>
         </div>
-        <div class="seg" id="chordLabelMode" style="margin-bottom:8px;width:100%;display:grid;grid-template-columns:1fr 1fr;">
-          <button type="button" data-label-mode="notes" class="active" style="padding:5px 8px;font-size:11px;">Harf (C, E, G)</button>
-          <button type="button" data-label-mode="intervals" style="padding:5px 8px;font-size:11px;">Aralık (C, Maj 3'lü)</button>
+        <div class="seg" id="chordLabelMode" style="margin-bottom:8px;width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+          <button type="button" data-label-mode="notes" class="active" style="padding:5px 4px;font-size:10.5px;">Harf</button>
+          <button type="button" data-label-mode="intervals" style="padding:5px 4px;font-size:10.5px;">Akor Aralığı</button>
+          <button type="button" data-label-mode="allIntervals" style="padding:5px 4px;font-size:10.5px;">Tüm Aralıklar</button>
         </div>
         <div class="seventh-list" id="seventhChordsList"></div>
       </div>
@@ -1230,7 +1231,7 @@
       songTitle: '',
       selectedChord: 'ALL',
       seventhRoot: 0,
-      showIntervals: false,
+      labelMode: 'notes',
       fingerPos: 0,
       lyrics: '',
       root: 0,
@@ -1558,14 +1559,64 @@
       return blocks;
     }
 
+    const CHROMATIC_INTERVALS = [
+      { short: null, full: 'Kök (Unison)', color: '#ff7a59', isRoot: true },
+      { short: "Min<br>2'li", full: "Minör 2'li (♭2)", color: '#c4b5fd' },
+      { short: "Tam<br>2'li", full: "Tam ses 2'li (2)", color: '#60a5fa' },
+      { short: "Min<br>3'lü", full: "Minör 3'lü (♭3)", color: '#c4b5fd' },
+      { short: "Maj<br>3'lü", full: "Majör 3'lü (3)", color: '#60a5fa' },
+      { short: "Tam<br>4'lü", full: "Tam 4'lü (4)", color: '#38bdf8' },
+      { short: "Eks<br>5'li", full: "Eksik 5'li / Triton (♭5)", color: '#c4b5fd' },
+      { short: "Tam<br>5'li", full: "Tam 5'li (5)", color: '#38bdf8' },
+      { short: "Min<br>6'lı", full: "Minör 6'lı / Artık 5'li (♭6)", color: '#c4b5fd' },
+      { short: "Maj<br>6'lı", full: "Majör 6'lı (6)", color: '#60a5fa' },
+      { short: "Min<br>7'li", full: "Minör 7'li (♭7)", color: '#c4b5fd' },
+      { short: "Maj<br>7'li", full: "Majör 7'li (7)", color: '#60a5fa' }
+    ];
+
     function renderChordsView() {
       renderSeventhChords();
       document.querySelectorAll('#chordLabelMode button').forEach(b =>
-        b.classList.toggle('active', (b.dataset.labelMode === 'intervals') === state.showIntervals)
+        b.classList.toggle('active', b.dataset.labelMode === state.labelMode)
       );
       document.querySelectorAll('#fingerTabs button').forEach(b =>
         b.classList.toggle('active', +b.dataset.finger === state.fingerPos)
       );
+
+      // Tüm Klavye Kromatik Aralık Haritası (seçili kök notaya göre bütün perdeler)
+      if (state.labelMode === 'allIntervals') {
+        const rootIdx = state.seventhRoot;
+        const rootName = SEVENTH_ROOTS[rootIdx];
+        const cols = state.fretCount + 1;
+        renderFretboardFrame(cols);
+        document.getElementById('boardTitle').textContent = `${rootName} Köküne Göre Tüm Aralıklar`;
+        document.getElementById('chordBar').innerHTML = '';
+        document.getElementById('chordDetail').innerHTML =
+          `<strong>Kök: ${rootName}</strong>` +
+          CHROMATIC_INTERVALS.map((ci, iv) => {
+            const note = N[(rootIdx + iv) % 12];
+            return iv === 0
+              ? `<span><strong style="border-bottom:3px solid ${ci.color};">${rootName}</strong> (Kök)</span>`
+              : `<span><strong style="border-bottom:3px solid ${ci.color};">${ci.full}</strong>: ${note}</span>`;
+          }).join('');
+        document.getElementById('board').innerHTML = getStrings().map(([sName, openNote, thick]) => {
+          const frets = Array.from({length: cols}, (_, f) => {
+            const pitch = (openNote + f) % 12;
+            const diff = (pitch - rootIdx + 12) % 12;
+            const ci = CHROMATIC_INTERVALS[diff];
+            const isRoot = diff === 0;
+            const labelHtml = isRoot ? rootName : ci.short;
+            const title = `${N[pitch]} · ${ci.full} (${rootName} köküne göre)`;
+            return `<span class="fret ${f === 0 ? 'nut' : ''}">` +
+              `<i class="dot ${isRoot ? 'root' : 'interval-dot'}" style="background:${ci.color};" title="${title}">${labelHtml}</i>` +
+              `</span>`;
+          }).join('');
+          return `<div class="row" style="--string-h:${thick}px">${frets}</div>`;
+        }).join('');
+        return;
+      }
+
+      const showIv = state.labelMode === 'intervals';
       const parsedChords = state.chords.map((c, idx) => ({
         ...parseChord(c),
         color: CHORD_COLORS[idx % CHORD_COLORS.length]
@@ -1594,7 +1645,7 @@
         } else {
           const active = parsedChords.find(c => c.name === state.selectedChord) || parsedChords[0];
           boardTitle.textContent = `${active.name} Akoru`;
-          const detailNotes = state.showIntervals
+          const detailNotes = showIv
             ? active.notes.map(n => {
                 if (n === active.root) return `<strong>${N[n]} (Kök)</strong>`;
                 const iv = getChordIntervalInfo(active, n);
@@ -1604,7 +1655,7 @@
           chordDetail.innerHTML =
             `<strong>${active.name}</strong>` +
             `<span>Kök Nota: <strong>${N[active.root]}</strong></span>` +
-            `<span>${state.showIntervals ? 'Aralıklar' : 'Notalar'}: ${detailNotes}</span>`;
+            `<span>${showIv ? 'Aralıklar' : 'Notalar'}: ${detailNotes}</span>`;
         }
       }
 
@@ -1630,7 +1681,7 @@
             const iv = getChordIntervalInfo(active, p.pitch);
             const nameText = p.isRoot
               ? `<strong>${N[p.pitch]}</strong>`
-              : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
+              : (showIv ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
             const fTxt = p.finger === 0 ? 'boş tel' : `${p.finger}.p`;
             return `${nameText} <span style="color:var(--accent);font-weight:800;">(${fTxt})</span>`;
           }).join(' → ');
@@ -1657,7 +1708,7 @@
               if (!p) {
                 return `<span class="fret ${f === 0 ? 'nut' : ''} ${blockCls}">${f === 0 ? `<span class="nut-label">${sName}</span>` : ''}</span>`;
               }
-              const useIv = state.showIntervals && !p.isRoot;
+              const useIv = showIv && !p.isRoot;
               const ivInfo = getChordIntervalInfo(active, p.pitch);
               const labelHtml = useIv ? ivInfo.short : N[p.pitch];
               const fLabel = p.finger === 0 ? 'boş tel (0)' : `${p.finger}. parmak`;
@@ -1687,7 +1738,7 @@
           const bg = matching.length === 1
             ? matching[0].color
             : `conic-gradient(${matching.map((c, j) => `${c.color} ${(j/matching.length)*100}% ${((j+1)/matching.length)*100}%`).join(',')})`;
-          const useIv = state.showIntervals && matching.length === 1 && !isRoot;
+          const useIv = showIv && matching.length === 1 && !isRoot;
           const ivInfo = useIv ? getChordIntervalInfo(matching[0], pitch) : null;
           const labelHtml = useIv ? ivInfo.short : N[pitch];
           const title = matching.map(c => {
@@ -2090,12 +2141,12 @@
     };
     document.getElementById('seventhRootSelect').onchange = e => {
       state.seventhRoot = +e.target.value;
-      renderSeventhChords();
+      render();
     };
     document.getElementById('chordLabelMode').onclick = e => {
       const btn = e.target.closest('button[data-label-mode]');
       if (!btn) return;
-      state.showIntervals = btn.dataset.labelMode === 'intervals';
+      state.labelMode = btn.dataset.labelMode;
       render();
     };
     document.getElementById('fingerTabs').onclick = e => {
@@ -2120,6 +2171,7 @@
       }
       const card = e.target.closest('[data-seventh-chord]');
       if (!card) return;
+      if (state.labelMode === 'allIntervals') state.labelMode = 'intervals';
       const chordName = card.dataset.seventhChord;
       syncChordsAcrossModules([chordName], '');
       state.selectedChord = chordName;
