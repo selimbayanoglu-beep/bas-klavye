@@ -489,7 +489,8 @@
       flex-shrink: 0;
     }
 
-    .scroll { overflow-x: auto; padding-bottom: 6px; }
+    .board-area > * { flex-shrink: 0; }
+    .scroll { overflow-x: auto; overflow-y: visible; padding-bottom: 6px; }
     .numbers, .row, .markers {
       display: grid;
       grid-template-columns: repeat(var(--frets, 13), minmax(44px, 1fr));
