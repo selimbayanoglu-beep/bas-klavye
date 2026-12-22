@@ -581,6 +581,48 @@
       padding: 2px;
       letter-spacing: -0.02em;
     }
+    .fret.in-block {
+      background: rgba(184, 242, 107, 0.12);
+    }
+    .fret.block-start {
+      box-shadow: inset 3px 0 0 rgba(184, 242, 107, 0.65);
+    }
+    .fret.block-end {
+      box-shadow: inset -3px 0 0 rgba(184, 242, 107, 0.65);
+    }
+    .finger-badge {
+      position: absolute;
+      top: -7px;
+      right: -7px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ff7a59;
+      color: #fff;
+      border: 2px solid #1a1720;
+      font: 900 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      z-index: 4;
+      box-shadow: 0 2px 5px rgba(0,0,0,.45);
+    }
+    .dot.root .finger-badge {
+      background: #facc15;
+      color: #16141c;
+    }
+    .finger-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .finger-bar-label {
+      font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
     .dot.root {
       border: 3px solid #fff;
       animation: dot-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), root-pulse 2.4s ease-in-out infinite;
@@ -764,7 +806,7 @@
   <header>
     <h1>Bas Akor Yürüyüşü</h1>
     <span class="tuning-badge" id="tuningBadge" title="Bas gitar standart akordu">Akort: E · A · D · G</span>
-    <span class="version-badge" id="appVersion">v2.6</span>
+    <span class="version-badge" id="appVersion">v2.7</span>
     <div class="header-controls">
       <div class="seg" id="viewTabs" role="tablist">
         <button data-tab="chords" class="active">Akor Yürüyüşü</button>
@@ -930,6 +972,15 @@
     <section class="board-area">
       <div class="board-header">
         <h2 id="boardTitle">Akor Yürüyüşü</h2>
+        <div class="finger-bar" id="fingerBar">
+          <span class="finger-bar-label">Parmak Bloğu:</span>
+          <div class="seg" id="fingerTabs">
+            <button type="button" data-finger="0" class="active">Tüm Klavye</button>
+            <button type="button" data-finger="1">1. Parmak</button>
+            <button type="button" data-finger="2">2. Parmak</button>
+            <button type="button" data-finger="4">4. Parmak</button>
+          </div>
+        </div>
       </div>
 
       <div class="chord-bar" id="chordBar"></div>
@@ -1175,6 +1226,7 @@
       selectedChord: 'ALL',
       seventhRoot: 0,
       showIntervals: false,
+      fingerPos: 0,
       lyrics: '',
       root: 0,
       mode: 'ionian',
@@ -1407,10 +1459,97 @@
       return map[diff] || { short: N[pitch], full: N[pitch] };
     }
 
+    function computeSingleBlockFingering(chord, rootFinger, strings, maxFret) {
+      // Kök notayı kalın tellerde (öncelikle E, ardından A) el kutusu 1. perdeden küçük kalmayacak şekilde konumlandır
+      const candidateIdx = [];
+      for (let i = strings.length - 1; i >= 0; i--) {
+        if (i >= 2) candidateIdx.push(i); // Üstünde en az 2 tel bulunan kalın teller (E, A, 5-telde B)
+      }
+      let bestAnchor = null;
+      for (const sIdx of candidateIdx) {
+        const openNote = strings[sIdx][1];
+        const baseFret = (chord.root - openNote + 12) % 12;
+        const fretsToTry = [baseFret, baseFret + 12].filter(f => f >= 1 && f <= maxFret);
+        for (const f of fretsToTry) {
+          const boxStart = f - (rootFinger - 1);
+          const boxEnd = boxStart + 3;
+          if (boxStart < 1 || boxEnd > maxFret) continue;
+          const isE = strings[sIdx][0] === 'E';
+          const isA = strings[sIdx][0] === 'A';
+          const score = (isE ? 0 : (isA ? 2 : 6)) + Math.abs(boxStart - 5);
+          if (!bestAnchor || score < bestAnchor.score) {
+            bestAnchor = { sIdx, fret: f, boxStart, boxEnd, score };
+          }
+        }
+      }
+      if (!bestAnchor) return null;
+
+      const { sIdx: anchorIdx, fret: anchorFret, boxStart, boxEnd } = bestAnchor;
+      const intervals = chord.notes.map(n => (n - chord.root + 12) % 12).sort((a, b) => a - b);
+      const placements = [];
+      for (const iv of intervals) {
+        if (iv === 0) {
+          placements.push({
+            sIdx: anchorIdx,
+            fret: anchorFret,
+            pitch: chord.root,
+            iv: 0,
+            finger: rootFinger,
+            isRoot: true,
+            stretch: false
+          });
+          continue;
+        }
+        let best = null;
+        for (let delta = 0; delta <= 3; delta++) {
+          const targetIdx = anchorIdx - delta;
+          if (targetIdx < 0) break;
+          // Gerçek tel aralığını hesapla (standart 4/5/6 telde +5 yarım ses)
+          const pitchDiffUp = (strings[targetIdx][1] - strings[anchorIdx][1] + 12) % 12 || 12;
+          const semitoneShift = delta === 0 ? 0 : (delta === 1 ? pitchDiffUp : delta * 5);
+          const fret = anchorFret + iv - semitoneShift;
+          if (fret < 1 || fret > maxFret) continue;
+          // Doğru pitch kontrolü
+          if ((strings[targetIdx][1] + fret) % 12 !== (chord.root + iv) % 12) continue;
+          const offset = fret - boxStart;
+          let finger, penalty, stretch = false;
+          if (offset >= 0 && offset <= 3) {
+            finger = offset + 1;
+            penalty = delta * 0.5;
+          } else if (offset === 4) {
+            finger = 4;
+            penalty = 10 + delta;
+            stretch = true;
+          } else if (offset === -1) {
+            finger = 1;
+            penalty = 11 + delta;
+            stretch = true;
+          } else {
+            continue;
+          }
+          if (!best || penalty < best.penalty) {
+            best = { sIdx: targetIdx, fret, pitch: (chord.root + iv) % 12, iv, finger, isRoot: false, stretch, penalty };
+          }
+        }
+        if (best) placements.push(best);
+      }
+      return {
+        anchorString: strings[anchorIdx][0],
+        anchorFret,
+        boxStart,
+        boxEnd,
+        rootFinger,
+        placements
+      };
+    }
+
     function renderChordsView() {
       renderSeventhChords();
       document.querySelectorAll('#chordLabelMode button').forEach(b =>
         b.classList.toggle('active', (b.dataset.labelMode === 'intervals') === state.showIntervals)
+      );
+      document.querySelectorAll('#fingerTabs button').forEach(b =>
+        b.classList.toggle('active', +b.dataset.finger === state.fingerPos)
       );
       const parsedChords = state.chords.map((c, idx) => ({
         ...parseChord(c),
@@ -1460,7 +1599,64 @@
 
       const cols = state.fretCount + 1;
       renderFretboardFrame(cols);
-      document.getElementById('board').innerHTML = getStrings().map(([sName, openNote, thick]) => {
+      const strings = getStrings();
+
+      // Tek Blok Parmak Pozisyonu Modu (1., 2. veya 4. Parmak)
+      if (state.fingerPos && parsedChords.length) {
+        const active = (state.selectedChord !== 'ALL'
+          ? parsedChords.find(c => c.name === state.selectedChord)
+          : parsedChords[0]) || parsedChords[0];
+        const block = computeSingleBlockFingering(active, state.fingerPos, strings, state.fretCount);
+        if (block) {
+          boardTitle.textContent = `${active.name} · ${block.rootFinger}. Parmak Bloğu`;
+          const seqHtml = block.placements.map(p => {
+            const iv = getChordIntervalInfo(active, p.pitch);
+            const nameText = p.isRoot
+              ? `<strong>${N[p.pitch]}</strong>`
+              : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
+            return `${nameText} <span style="color:var(--accent);font-weight:800;">(${p.finger}.p · ${strings[p.sIdx][0]}${p.fret})</span>`;
+          }).join(' → ');
+          chordDetail.innerHTML =
+            `<strong>${active.name}</strong>` +
+            `<span>Blok: <strong>${block.boxStart}–${block.boxEnd}. Perde</strong></span>` +
+            `<span>Kök: <strong>${block.anchorString} teli ${block.anchorFret}. perde (${block.rootFinger}. parmak)</strong></span>` +
+            `<span>Pozisyon: ${seqHtml}</span>`;
+
+          const posMap = new Map();
+          for (const p of block.placements) posMap.set(`${p.sIdx}:${p.fret}`, p);
+
+          document.getElementById('board').innerHTML = strings.map(([sName, openNote, thick], sIdx) => {
+            const frets = Array.from({length: cols}, (_, f) => {
+              const inBlock = f >= block.boxStart && f <= block.boxEnd;
+              const blockCls = inBlock
+                ? `in-block ${f === block.boxStart ? 'block-start' : ''} ${f === block.boxEnd ? 'block-end' : ''}`
+                : '';
+              const p = posMap.get(`${sIdx}:${f}`);
+              if (!p) {
+                return `<span class="fret ${f === 0 ? 'nut' : ''} ${blockCls}">${f === 0 ? `<span class="nut-label">${sName}</span>` : ''}</span>`;
+              }
+              const useIv = state.showIntervals && !p.isRoot;
+              const ivInfo = getChordIntervalInfo(active, p.pitch);
+              const labelHtml = useIv ? ivInfo.short : N[p.pitch];
+              const title = `${active.name} · ${p.isRoot ? 'Kök' : ivInfo.full} (${N[p.pitch]}) · ${p.finger}. parmak${p.stretch ? ' (uzanma)' : ''}`;
+              return `<span class="fret ${f === 0 ? 'nut' : ''} ${blockCls}">` +
+                `<i class="dot ${p.isRoot ? 'root' : ''} ${useIv ? 'interval-dot' : ''}" style="background:${active.color};" title="${title}">${labelHtml}<b class="finger-badge">${p.finger}</b></i>` +
+                `</span>`;
+            }).join('');
+            return `<div class="row" style="--string-h:${thick}px">${frets}</div>`;
+          }).join('');
+
+          // Seçili bloğu görünür alana kaydır
+          const scrollEl = document.querySelector('.scroll');
+          if (scrollEl) {
+            const targetX = Math.max(0, (block.boxStart - 2) * 44);
+            scrollEl.scrollTo({ left: targetX, behavior: 'smooth' });
+          }
+          return;
+        }
+      }
+
+      document.getElementById('board').innerHTML = strings.map(([sName, openNote, thick]) => {
         const frets = Array.from({length: cols}, (_, f) => {
           const pitch = (openNote + f) % 12;
           const matching = activeList.filter(c => c.notes.includes(pitch));
@@ -1816,6 +2012,8 @@
       document.getElementById('asideChords').classList.toggle('hidden', !isChords);
       document.getElementById('asideModes').classList.toggle('hidden', !isModes);
       document.getElementById('asideImprov').classList.toggle('hidden', !isImprov);
+      const fingerBarEl = document.getElementById('fingerBar');
+      if (fingerBarEl) fingerBarEl.classList.toggle('hidden', !isChords);
       const tunings = { 4: 'Akort: E · A · D · G', 5: 'Akort: B · E · A · D · G', 6: 'Akort: B · E · A · D · G · C' };
       document.getElementById('tuningBadge').textContent = tunings[state.stringCount] || tunings[4];
       document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
@@ -1878,6 +2076,15 @@
       const btn = e.target.closest('button[data-label-mode]');
       if (!btn) return;
       state.showIntervals = btn.dataset.labelMode === 'intervals';
+      render();
+    };
+    document.getElementById('fingerTabs').onclick = e => {
+      const btn = e.target.closest('button[data-finger]');
+      if (!btn) return;
+      state.fingerPos = +btn.dataset.finger;
+      if (state.fingerPos && state.selectedChord === 'ALL' && state.chords.length) {
+        state.selectedChord = state.chords[0];
+      }
       render();
     };
     document.getElementById('seventhChordsList').onclick = e => {
