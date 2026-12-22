@@ -493,32 +493,32 @@
     .scroll { overflow-x: auto; overflow-y: visible; padding-bottom: 6px; }
     .numbers, .row, .markers {
       display: grid;
-      grid-template-columns: repeat(var(--frets, 13), minmax(44px, 1fr));
-      min-width: calc(var(--frets, 13) * 44px);
+      grid-template-columns: repeat(var(--frets, 13), minmax(54px, 1fr));
+      min-width: calc(var(--frets, 13) * 54px);
     }
     .numbers span {
       text-align: center;
-      font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
-      padding-bottom: 7px;
+      font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding-bottom: 9px;
       color: var(--muted);
     }
     .board {
-      min-width: calc(var(--frets, 13) * 44px);
+      min-width: calc(var(--frets, 13) * 54px);
       background: linear-gradient(180deg, #2a2531 0%, #1f1b24 100%);
       border: 2px solid #352f3d;
       border-radius: 18px;
-      padding: 8px 0;
+      padding: 10px 0;
       box-shadow: 0 14px 32px rgba(25, 20, 35, 0.22);
       overflow: hidden;
     }
-    .row { height: 60px; }
+    .row { height: 76px; }
     .nut-label {
       position: relative;
       z-index: 1;
-      font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+      font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace;
       color: #b4aec2;
       background: #332d3c;
-      padding: 3px 7px;
+      padding: 4px 8px;
       border-radius: 8px;
       user-select: none;
     }
@@ -554,13 +554,13 @@
     .dot {
       position: relative;
       z-index: 1;
-      width: 34px;
-      height: 34px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       border: 2px solid #1a1720;
       display: grid;
       place-items: center;
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 800;
       color: #16141c;
       box-shadow: 0 3px 8px rgba(0,0,0,.38);
@@ -574,10 +574,10 @@
       box-shadow: 0 6px 14px rgba(0,0,0,.5);
     }
     .dot.interval-dot {
-      width: 40px;
-      height: 40px;
-      font-size: 8.5px;
-      line-height: 1.08;
+      width: 50px;
+      height: 50px;
+      font-size: 10.5px;
+      line-height: 1.1;
       text-align: center;
       padding: 2px;
       letter-spacing: -0.02em;
@@ -595,13 +595,13 @@
       position: absolute;
       top: -7px;
       right: -7px;
-      width: 18px;
-      height: 18px;
+      width: 21px;
+      height: 21px;
       border-radius: 50%;
       background: #ff7a59;
       color: #fff;
       border: 2px solid #1a1720;
-      font: 900 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+      font: 900 11px ui-monospace, SFMono-Regular, Menlo, monospace;
       display: grid;
       place-items: center;
       line-height: 1;
@@ -811,7 +811,7 @@
   <header>
     <h1>Bas Akor Yürüyüşü</h1>
     <span class="tuning-badge" id="tuningBadge" title="Bas gitar standart akordu">Akort: E · A · D · G</span>
-    <span class="version-badge" id="appVersion">v3.3</span>
+    <span class="version-badge" id="appVersion">v3.4</span>
     <div class="header-controls">
       <div class="seg" id="viewTabs" role="tablist">
         <button data-tab="chords" class="active">Akor Yürüyüşü</button>
