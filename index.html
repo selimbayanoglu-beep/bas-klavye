@@ -755,7 +755,7 @@
   <header>
     <h1>Bas Akor Yürüyüşü</h1>
     <span class="tuning-badge" id="tuningBadge" title="Bas gitar standart akordu">Akort: E · A · D · G</span>
-    <span class="version-badge" id="appVersion">v2.4</span>
+    <span class="version-badge" id="appVersion">v2.5</span>
     <div class="header-controls">
       <div class="seg" id="viewTabs" role="tablist">
         <button data-tab="chords" class="active">Akor Yürüyüşü</button>
@@ -959,18 +959,23 @@
       '#a78bfa', '#2dd4bf', '#f87171', '#a3e635', '#38bdf8'
     ];
     const CHORD_FORMULAS = [
+      [/^(?:maj7|△7?|Δ7?)sus2/i, [0,2,7,11]],
+      [/^(?:maj7|△7?|Δ7?)sus4/i, [0,5,7,11]],
+      [/^(?:min|m|-)?7sus2/i, [0,2,7,10]],
+      [/^(?:min|m|-)?7sus4/i, [0,5,7,10]],
+      [/^(?:\+|aug)maj7/i, [0,4,8,11]],
       [/^(?:min|m|-)\s*\(?maj7\)?/i, [0,3,7,11]],
       [/^(?:min|m|-)(?:△|Δ)7?/i, [0,3,7,11]],
       [/^(?:maj7|△7?|Δ7?)[#♯]5/i, [0,4,8,11]],
       [/^(?:maj7|△7?|Δ7?)/i, [0,4,7,11]],
       [/^M7[#♯]5/, [0,4,8,11]],
       [/^M7/, [0,4,7,11]],
-      [/^(?:(?:min|m|-)7[b♭]5|ø7?|Ø7?)/i, [0,3,6,10]],
+      [/^(?:(?:min|m|-)7\(?[b♭]5\)?|ø7?|Ø7?|∅7?)/i, [0,3,6,10]],
       [/^(?:dim7|°7?|o7?|0)/i, [0,3,6,9]],
       [/^(?:aug7|\+7|7[#♯]5)/i, [0,4,8,10]],
-      [/^7sus4/i, [0,5,7,10]],
       [/^(?:min7|m7|-7)/i, [0,3,7,10]],
       [/^(?:dom7|7)/i, [0,4,7,10]],
+      [/^maj6/i, [0,4,7,9]],
       [/^(?:min6|m6|-6)/i, [0,3,7,9]],
       [/^(?:min|m(?!aj)|-)/i, [0,3,7]],
       [/^dim/i, [0,3,6]],
@@ -1022,64 +1027,91 @@
         flatIv: [3]
       },
       {
-        id: 'm7b5',
-        title: 'Yarı eksilmiş yedili',
-        symbols: r => [`${r}m7♭5`, `${r}ø7`],
-        primary: r => `${r}m7♭5`,
-        desc: 'minör üçlü / eksik beşli / minör yedili',
-        intervals: [0, 3, 6, 10],
-        flatIv: [3, 6, 10]
-      },
-      {
-        id: 'dim7',
-        title: 'Eksilmiş yedili',
-        symbols: r => [`${r}dim7`, `${r}°7`, `${r}0`],
-        primary: r => `${r}dim7`,
-        desc: 'minör üçlü / eksik beşli / eksilmiş yedili',
-        intervals: [0, 3, 6, 9],
-        flatIv: [3, 6]
-      },
-      {
-        id: 'm6',
-        title: 'Minör altılı',
-        symbols: r => [`${r}m6`, `${r}-6`],
-        primary: r => `${r}m6`,
-        desc: 'minör üçlü / tam beşli / majör altılı',
-        intervals: [0, 3, 7, 9],
-        flatIv: [3]
-      },
-      {
         id: 'maj6',
         title: 'Majör altılı',
-        symbols: r => [`${r}6`],
+        symbols: r => [`${r}Maj6`, `${r}6`],
         primary: r => `${r}6`,
         desc: 'majör üçlü / tam beşli / majör altılı',
         intervals: [0, 4, 7, 9],
         flatIv: []
       },
       {
+        id: 'm6',
+        title: 'Minör altılı',
+        symbols: r => [`${r}-6`, `${r}m6`],
+        primary: r => `${r}m6`,
+        desc: 'minör üçlü / tam beşli / majör altılı',
+        intervals: [0, 3, 7, 9],
+        flatIv: [3]
+      },
+      {
+        id: 'm7b5',
+        title: 'Minör yedi bemol beş',
+        symbols: r => [`${r}-7(b5)`, `${r}ø7`],
+        primary: r => `${r}-7(b5)`,
+        desc: 'minör üçlü / eksik beşli / minör yedili',
+        intervals: [0, 3, 6, 10],
+        flatIv: [3, 6, 10]
+      },
+      {
+        id: 'dim7',
+        title: 'Eksik yedili',
+        symbols: r => [`${r}°7`, `${r}dim7`],
+        primary: r => `${r}dim7`,
+        desc: 'minör üçlü / eksik beşli / eksik yedili',
+        intervals: [0, 3, 6, 9],
+        flatIv: [3, 6]
+      },
+      {
         id: 'aug7',
         title: 'Artık yedili',
-        symbols: r => [`${r}7♯5`, `${r}aug7`],
-        primary: r => `${r}7♯5`,
+        symbols: r => [`${r}+7`, `${r}aug7`],
+        primary: r => `${r}+7`,
         desc: 'majör üçlü / artık beşli / minör yedili',
         intervals: [0, 4, 8, 10],
         flatIv: [10]
       },
       {
-        id: 'maj7sharp5',
+        id: 'augmaj7',
         title: 'Artık majör yedili',
-        symbols: r => [`${r}maj7♯5`, `${r}△7♯5`],
-        primary: r => `${r}maj7♯5`,
+        symbols: r => [`${r}+Maj7`],
+        primary: r => `${r}+Maj7`,
         desc: 'majör üçlü / artık beşli / majör yedili',
         intervals: [0, 4, 8, 11],
         flatIv: []
       },
       {
-        id: '7sus4',
-        title: 'Dominant 7sus4',
-        symbols: r => [`${r}7sus4`],
-        primary: r => `${r}7sus4`,
+        id: 'maj7sus2',
+        title: 'Majör yedi sus2',
+        symbols: r => [`${r}Maj7sus2`],
+        primary: r => `${r}Maj7sus2`,
+        desc: 'tam ses / tam beşli / majör yedili',
+        intervals: [0, 2, 7, 11],
+        flatIv: []
+      },
+      {
+        id: 'min7sus2',
+        title: 'Minör yedi sus2',
+        symbols: r => [`${r}-7sus2`],
+        primary: r => `${r}-7sus2`,
+        desc: 'tam ses / tam beşli / minör yedili',
+        intervals: [0, 2, 7, 10],
+        flatIv: [10]
+      },
+      {
+        id: 'maj7sus4',
+        title: 'Majör yedi sus4',
+        symbols: r => [`${r}Maj7sus4`],
+        primary: r => `${r}Maj7sus4`,
+        desc: 'tam dörtlü / tam beşli / majör yedili',
+        intervals: [0, 5, 7, 11],
+        flatIv: []
+      },
+      {
+        id: 'min7sus4',
+        title: 'Minör yedi sus4',
+        symbols: r => [`${r}-7sus4`],
+        primary: r => `${r}-7sus4`,
         desc: 'tam dörtlü / tam beşli / minör yedili',
         intervals: [0, 5, 7, 10],
         flatIv: [10]
