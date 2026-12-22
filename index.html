@@ -807,7 +807,7 @@
   <header>
     <h1>Bas Akor Yürüyüşü</h1>
     <span class="tuning-badge" id="tuningBadge" title="Bas gitar standart akordu">Akort: E · A · D · G</span>
-    <span class="version-badge" id="appVersion">v2.7</span>
+    <span class="version-badge" id="appVersion">v2.8</span>
     <div class="header-controls">
       <div class="seg" id="viewTabs" role="tablist">
         <button data-tab="chords" class="active">Akor Yürüyüşü</button>
@@ -1460,32 +1460,10 @@
       return map[diff] || { short: N[pitch], full: N[pitch] };
     }
 
-    function computeSingleBlockFingering(chord, rootFinger, strings, maxFret) {
-      // Kök notayı kalın tellerde (öncelikle E, ardından A) el kutusu 1. perdeden küçük kalmayacak şekilde konumlandır
-      const candidateIdx = [];
-      for (let i = strings.length - 1; i >= 0; i--) {
-        if (i >= 2) candidateIdx.push(i); // Üstünde en az 2 tel bulunan kalın teller (E, A, 5-telde B)
-      }
-      let bestAnchor = null;
-      for (const sIdx of candidateIdx) {
-        const openNote = strings[sIdx][1];
-        const baseFret = (chord.root - openNote + 12) % 12;
-        const fretsToTry = [baseFret, baseFret + 12].filter(f => f >= 1 && f <= maxFret);
-        for (const f of fretsToTry) {
-          const boxStart = f - (rootFinger - 1);
-          const boxEnd = boxStart + 3;
-          if (boxStart < 1 || boxEnd > maxFret) continue;
-          const isE = strings[sIdx][0] === 'E';
-          const isA = strings[sIdx][0] === 'A';
-          const score = (isE ? 0 : (isA ? 2 : 6)) + Math.abs(boxStart - 5);
-          if (!bestAnchor || score < bestAnchor.score) {
-            bestAnchor = { sIdx, fret: f, boxStart, boxEnd, score };
-          }
-        }
-      }
-      if (!bestAnchor) return null;
-
-      const { sIdx: anchorIdx, fret: anchorFret, boxStart, boxEnd } = bestAnchor;
+    function buildBlockAtAnchor(chord, rootFinger, strings, anchorIdx, anchorFret, maxFret) {
+      const boxStart = anchorFret - (rootFinger - 1);
+      const boxEnd = boxStart + 3;
+      if (boxStart < 1 || boxEnd > maxFret) return null;
       const intervals = chord.notes.map(n => (n - chord.root + 12) % 12).sort((a, b) => a - b);
       const placements = [];
       for (const iv of intervals) {
@@ -1505,12 +1483,10 @@
         for (let delta = 0; delta <= 3; delta++) {
           const targetIdx = anchorIdx - delta;
           if (targetIdx < 0) break;
-          // Gerçek tel aralığını hesapla (standart 4/5/6 telde +5 yarım ses)
           const pitchDiffUp = (strings[targetIdx][1] - strings[anchorIdx][1] + 12) % 12 || 12;
           const semitoneShift = delta === 0 ? 0 : (delta === 1 ? pitchDiffUp : delta * 5);
           const fret = anchorFret + iv - semitoneShift;
           if (fret < 1 || fret > maxFret) continue;
-          // Doğru pitch kontrolü
           if ((strings[targetIdx][1] + fret) % 12 !== (chord.root + iv) % 12) continue;
           const offset = fret - boxStart;
           let finger, penalty, stretch = false;
@@ -1542,6 +1518,48 @@
         rootFinger,
         placements
       };
+    }
+
+    function computeAllFirstFingerBlocks(chord, strings, maxFret) {
+      const blocks = [];
+      const targetStrings = strings
+        .map((s, idx) => ({ name: s[0], open: s[1], idx }))
+        .filter(s => (s.name === 'E' || s.name === 'A') && s.idx >= 2);
+      for (const st of targetStrings) {
+        const baseFret = (chord.root - st.open + 12) % 12;
+        for (let f = baseFret === 0 ? 12 : baseFret; f <= maxFret; f += 12) {
+          const b = buildBlockAtAnchor(chord, 1, strings, st.idx, f, maxFret);
+          if (b && b.placements.length >= 2) blocks.push(b);
+        }
+      }
+      blocks.sort((a, b) => a.boxStart - b.boxStart);
+      return blocks;
+    }
+
+    function computeSingleBlockFingering(chord, rootFinger, strings, maxFret) {
+      const candidateIdx = [];
+      for (let i = strings.length - 1; i >= 0; i--) {
+        if (i >= 2) candidateIdx.push(i);
+      }
+      let bestAnchor = null;
+      for (const sIdx of candidateIdx) {
+        const openNote = strings[sIdx][1];
+        const baseFret = (chord.root - openNote + 12) % 12;
+        const fretsToTry = [baseFret, baseFret + 12].filter(f => f >= 1 && f <= maxFret);
+        for (const f of fretsToTry) {
+          const boxStart = f - (rootFinger - 1);
+          const boxEnd = boxStart + 3;
+          if (boxStart < 1 || boxEnd > maxFret) continue;
+          const isE = strings[sIdx][0] === 'E';
+          const isA = strings[sIdx][0] === 'A';
+          const score = (isE ? 0 : (isA ? 2 : 6)) + Math.abs(boxStart - 5);
+          if (!bestAnchor || score < bestAnchor.score) {
+            bestAnchor = { sIdx, fret: f, score };
+          }
+        }
+      }
+      if (!bestAnchor) return null;
+      return buildBlockAtAnchor(chord, rootFinger, strings, bestAnchor.sIdx, bestAnchor.fret, maxFret);
     }
 
     function renderChordsView() {
@@ -1602,35 +1620,63 @@
       renderFretboardFrame(cols);
       const strings = getStrings();
 
-      // Tek Blok Parmak Pozisyonu Modu (1., 2. veya 4. Parmak)
+      // Parmak Pozisyonu Modu (1. Parmak: tüm klavyeye yayılı; 2. ve 4. Parmak: tek blok)
       if (state.fingerPos && parsedChords.length) {
         const active = (state.selectedChord !== 'ALL'
           ? parsedChords.find(c => c.name === state.selectedChord)
           : parsedChords[0]) || parsedChords[0];
-        const block = computeSingleBlockFingering(active, state.fingerPos, strings, state.fretCount);
-        if (block) {
-          boardTitle.textContent = `${active.name} · ${block.rootFinger}. Parmak Bloğu`;
-          const seqHtml = block.placements.map(p => {
-            const iv = getChordIntervalInfo(active, p.pitch);
-            const nameText = p.isRoot
-              ? `<strong>${N[p.pitch]}</strong>`
-              : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
-            return `${nameText} <span style="color:var(--accent);font-weight:800;">(${p.finger}.p · ${strings[p.sIdx][0]}${p.fret})</span>`;
-          }).join(' → ');
-          chordDetail.innerHTML =
-            `<strong>${active.name}</strong>` +
-            `<span>Blok: <strong>${block.boxStart}–${block.boxEnd}. Perde</strong></span>` +
-            `<span>Kök: <strong>${block.anchorString} teli ${block.anchorFret}. perde (${block.rootFinger}. parmak)</strong></span>` +
-            `<span>Pozisyon: ${seqHtml}</span>`;
+        const blocks = state.fingerPos === 1
+          ? computeAllFirstFingerBlocks(active, strings, state.fretCount)
+          : (() => {
+              const single = computeSingleBlockFingering(active, state.fingerPos, strings, state.fretCount);
+              return single ? [single] : [];
+            })();
+        if (blocks.length) {
+          if (state.fingerPos === 1) {
+            boardTitle.textContent = `${active.name} · 1. Parmak (Tüm Klavye · ${blocks.length} Blok)`;
+            const rangesText = blocks.map(b => `${b.anchorString}${b.anchorFret} (${b.boxStart}–${b.boxEnd})`).join(' · ');
+            const sample = blocks[0];
+            const seqHtml = sample.placements.map(p => {
+              const iv = getChordIntervalInfo(active, p.pitch);
+              const nameText = p.isRoot
+                ? `<strong>${N[p.pitch]}</strong>`
+                : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
+              return `${nameText} <span style="color:var(--accent);font-weight:800;">(${p.finger}.p)</span>`;
+            }).join(' → ');
+            chordDetail.innerHTML =
+              `<strong>${active.name}</strong>` +
+              `<span>Bloklar: <strong>${rangesText}</strong></span>` +
+              `<span>Kalıp: ${seqHtml}</span>`;
+          } else {
+            const block = blocks[0];
+            boardTitle.textContent = `${active.name} · ${block.rootFinger}. Parmak Bloğu`;
+            const seqHtml = block.placements.map(p => {
+              const iv = getChordIntervalInfo(active, p.pitch);
+              const nameText = p.isRoot
+                ? `<strong>${N[p.pitch]}</strong>`
+                : (state.showIntervals ? `${iv.full} (${N[p.pitch]})` : N[p.pitch]);
+              return `${nameText} <span style="color:var(--accent);font-weight:800;">(${p.finger}.p · ${strings[p.sIdx][0]}${p.fret})</span>`;
+            }).join(' → ');
+            chordDetail.innerHTML =
+              `<strong>${active.name}</strong>` +
+              `<span>Blok: <strong>${block.boxStart}–${block.boxEnd}. Perde</strong></span>` +
+              `<span>Kök: <strong>${block.anchorString} teli ${block.anchorFret}. perde (${block.rootFinger}. parmak)</strong></span>` +
+              `<span>Pozisyon: ${seqHtml}</span>`;
+          }
 
           const posMap = new Map();
-          for (const p of block.placements) posMap.set(`${p.sIdx}:${p.fret}`, p);
+          for (const b of blocks) {
+            for (const p of b.placements) {
+              const key = `${p.sIdx}:${p.fret}`;
+              if (!posMap.has(key) || p.isRoot) posMap.set(key, p);
+            }
+          }
 
           document.getElementById('board').innerHTML = strings.map(([sName, openNote, thick], sIdx) => {
             const frets = Array.from({length: cols}, (_, f) => {
-              const inBlock = f >= block.boxStart && f <= block.boxEnd;
-              const blockCls = inBlock
-                ? `in-block ${f === block.boxStart ? 'block-start' : ''} ${f === block.boxEnd ? 'block-end' : ''}`
+              const matchingBlock = blocks.find(b => f >= b.boxStart && f <= b.boxEnd);
+              const blockCls = matchingBlock
+                ? `in-block ${f === matchingBlock.boxStart ? 'block-start' : ''} ${f === matchingBlock.boxEnd ? 'block-end' : ''}`
                 : '';
               const p = posMap.get(`${sIdx}:${f}`);
               if (!p) {
@@ -1647,10 +1693,9 @@
             return `<div class="row" style="--string-h:${thick}px">${frets}</div>`;
           }).join('');
 
-          // Seçili bloğu görünür alana kaydır
           const scrollEl = document.querySelector('.scroll');
           if (scrollEl) {
-            const targetX = Math.max(0, (block.boxStart - 2) * 44);
+            const targetX = state.fingerPos === 1 ? 0 : Math.max(0, (blocks[0].boxStart - 2) * 44);
             scrollEl.scrollTo({ left: targetX, behavior: 'smooth' });
           }
           return;
