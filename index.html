@@ -940,16 +940,19 @@
       </div>
 
       <div class="panel-section">
-        <h2>2 · Ses Dosyasından Bul (Opsiyonel)</h2>
+        <h2>2 · Parça Çal / Ses Dosyasından Bul</h2>
         <div class="row-flex">
-          <input type="file" id="audioFileInput" accept="audio/*" style="font-size:11px;padding:6px;">
-          <button class="btn" id="analyzeAudioBtn">Dinle</button>
+          <input type="text" id="improvSongInput" placeholder="Parça adı (Akor sekmesiyle senkron)...">
         </div>
         <div class="row-flex" style="margin-top:8px;">
           <button class="btn" id="ytEmbedImprovBtn" style="flex:1;">İçeride Çal</button>
           <button class="btn" id="ytMusicImprovBtn" style="flex:1;">YT Music</button>
         </div>
-        <div class="status-msg" id="audioStatus">İsteğe bağlı: .mp3, .wav veya .m4a seçip akor/mod tahmini alabilirsiniz.</div>
+        <div class="row-flex" style="margin-top:8px;">
+          <input type="file" id="audioFileInput" accept="audio/*" style="font-size:11px;padding:6px;">
+          <button class="btn" id="analyzeAudioBtn">Dinle</button>
+        </div>
+        <div class="status-msg" id="audioStatus">Parça adı her iki sekmede senkrondur. İsteğe bağlı .mp3/.wav/.m4a yükleyip akor tahmini alabilirsiniz.</div>
       </div>
 
       <div class="panel-section">
@@ -2284,6 +2287,7 @@
       state.lyrics = song.lyrics || '';
       document.getElementById('rawLyricsInput').value = song.lyrics || '';
       document.getElementById('songTitleInput').value = song.title;
+      syncTrackAcrossPanels(song.title);
       syncChordsAcrossModules(song.chords, song.title);
       render();
     };
@@ -2329,6 +2333,7 @@
         state.lyrics = data.lyrics || '';
         document.getElementById('rawLyricsInput').value = data.lyrics || '';
         document.getElementById('songTitleInput').value = data.title || q;
+        syncTrackAcrossPanels(data.title || q);
         syncChordsAcrossModules(data.chords, data.title || q);
         statusEl.className = 'status-msg ok';
         statusEl.textContent = `${data.chords.length} akor bulundu (${data.source || 'web'}).`;
@@ -2458,7 +2463,9 @@
         const topChords = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]);
         const topBass = bassEnergy.indexOf(Math.max(...bassEnergy));
         if (!topChords.length) throw new Error('Akor çıkarılamadı');
-        syncChordsAcrossModules(topChords);
+        const cleanFileTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_]+/g, ' ').trim();
+        if (cleanFileTitle) syncTrackAcrossPanels(cleanFileTitle);
+        syncChordsAcrossModules(topChords, cleanFileTitle || undefined);
         statusEl.className = 'status-msg ok';
         statusEl.textContent = `Tahmin: ${topChords.join(' ')} (Baskın bas: ${N[topBass]})`;
         render();
@@ -2468,14 +2475,62 @@
       }
     };
 
+    function syncTrackAcrossPanels(trackName, sourceEl) {
+      const raw = trackName || '';
+      const clean = raw.trim();
+      state.songTitle = clean;
+      const val = sourceEl ? raw : clean;
+      const q1 = document.getElementById('songQueryInput');
+      const q2 = document.getElementById('improvSongInput');
+      if (q1 && q1 !== sourceEl && q1.value !== val) q1.value = val;
+      if (q2 && q2 !== sourceEl && q2.value !== val) q2.value = val;
+    }
+
+    function getActiveTrackName() {
+      const activeInput = state.tab === 'improv'
+        ? document.getElementById('improvSongInput')
+        : document.getElementById('songQueryInput');
+      const otherInput = state.tab === 'improv'
+        ? document.getElementById('songQueryInput')
+        : document.getElementById('improvSongInput');
+      return (activeInput && activeInput.value.trim())
+        || (otherInput && otherInput.value.trim())
+        || (state.songTitle || '').trim();
+    }
+
+    function updatePlayButtonsState(isPlaying, trackName) {
+      const label = isPlaying ? 'İçeride Çalıyor' : 'İçeride Çal';
+      ['ytEmbedBtn', 'ytEmbedImprovBtn'].forEach(id => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.textContent = label;
+        b.classList.toggle('primary', !!isPlaying);
+        b.title = isPlaying && trackName ? `Çalıyor: ${trackName}` : 'Uygulama içinde çal';
+      });
+    }
+
+    document.getElementById('songQueryInput').addEventListener('input', e => {
+      syncTrackAcrossPanels(e.target.value, e.target);
+    });
+    document.getElementById('improvSongInput').addEventListener('input', e => {
+      syncTrackAcrossPanels(e.target.value, e.target);
+    });
+    document.getElementById('audioFileInput').addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const cleanFileTitle = f.name.replace(/\.[^/.]+$/, '').replace(/[_]+/g, ' ').trim();
+      if (cleanFileTitle) syncTrackAcrossPanels(cleanFileTitle);
+    });
+
     function openInYouTubeMusic() {
-      const q = document.getElementById('songQueryInput').value.trim() || state.songTitle || '';
+      const q = getActiveTrackName();
+      if (q) syncTrackAcrossPanels(q);
       const url = q
         ? 'https://music.youtube.com/search?q=' + encodeURIComponent(q)
         : 'https://music.youtube.com/';
       window.open(url, '_blank', 'noopener');
     }
-    let ytQueue = { ids: [], idx: 0 };
+    let ytQueue = { ids: [], idx: 0, query: '' };
     function setMiniPlayerVideo(idx) {
       if (!ytQueue.ids.length) return;
       ytQueue.idx = idx % ytQueue.ids.length;
@@ -2547,11 +2602,12 @@
     }
 
     async function playInMiniPlayer() {
-      const q = document.getElementById('songQueryInput').value.trim() || state.songTitle || '';
+      const q = getActiveTrackName();
       if (!q) {
         alert('Önce bir şarkı adı yazın veya kayıtlı şarkı seçin.');
         return;
       }
+      syncTrackAcrossPanels(q);
       const box = document.getElementById('studioDock');
       const titleEl = document.getElementById('miniPlayerTitle');
       box.classList.remove('hidden');
@@ -2563,13 +2619,16 @@
         const data = await res.json();
         if (!res.ok || !data.ids || !data.ids.length) {
           titleEl.textContent = data.error || 'Video bulunamadı';
+          updatePlayButtonsState(false, '');
           return;
         }
-        ytQueue = { ids: data.ids, idx: 0 };
+        ytQueue = { ids: data.ids, idx: 0, query: q };
         titleEl.textContent = `${q} (1/${data.ids.length})`;
+        updatePlayButtonsState(true, q);
         setMiniPlayerVideo(0);
       } catch (err) {
         titleEl.textContent = 'Sunucuya ulaşılamadı';
+        updatePlayButtonsState(false, '');
       }
     }
     document.getElementById('ytEmbedBtn').onclick = playInMiniPlayer;
@@ -2577,13 +2636,15 @@
     document.getElementById('miniPlayerNext').onclick = () => {
       if (!ytQueue.ids.length) return;
       const next = (ytQueue.idx + 1) % ytQueue.ids.length;
+      const label = ytQueue.query || getActiveTrackName();
       document.getElementById('miniPlayerTitle').textContent =
-        `${document.getElementById('songQueryInput').value.trim() || state.songTitle} (${next + 1}/${ytQueue.ids.length})`;
+        `${label} (${next + 1}/${ytQueue.ids.length})`;
       setMiniPlayerVideo(next);
     };
     document.getElementById('miniPlayerClose').onclick = () => {
       document.getElementById('studioDock').classList.add('hidden');
       document.getElementById('miniPlayerFrame').src = '';
+      updatePlayButtonsState(false, '');
     };
 
     document.getElementById('ytMusicBtn').onclick = openInYouTubeMusic;
