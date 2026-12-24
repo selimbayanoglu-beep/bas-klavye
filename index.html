@@ -2142,7 +2142,17 @@
       render();
     };
     document.getElementById('seventhRootSelect').onchange = e => {
-      state.seventhRoot = +e.target.value;
+      const prevRootLabel = SEVENTH_ROOTS[state.seventhRoot];
+      const nextRoot = +e.target.value;
+      state.seventhRoot = nextRoot;
+      if (state.chords.length === 1) {
+        const matched = SEVENTH_CHORDS.find(ch => ch.primary(prevRootLabel) === state.chords[0]);
+        if (matched) {
+          const nextChord = matched.primary(SEVENTH_ROOTS[nextRoot]);
+          syncChordsAcrossModules([nextChord], '');
+          state.selectedChord = nextChord;
+        }
+      }
       render();
     };
     document.getElementById('chordLabelMode').onclick = e => {
