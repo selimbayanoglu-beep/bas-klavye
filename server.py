@@ -3,6 +3,7 @@
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from html import unescape
+import base64
 import json
 import os
 from pathlib import Path
@@ -246,6 +247,18 @@ class AppHandler(SimpleHTTPRequestHandler):
             with SONGS_LOCK:
                 self._send_json(200, {"songs": load_songs_file()})
             return
+        if parsed.path.endswith("/favicon.ico") or parsed.path.endswith("/favicon.png"):
+            html = (ROOT_DIR / "index.html").read_text(encoding="utf-8", errors="ignore")
+            m = re.search(r"data:image/png;base64,([A-Za-z0-9+/=]+)", html)
+            if m:
+                data = base64.b64decode(m.group(1))
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(data)
+                return
         super().do_GET()
 
     def do_POST(self):
